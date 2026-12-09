@@ -1,3 +1,5 @@
+🇧🇷 Português • [🇺🇸 English](./README.en.md)
+
 # 🚀 Geo-Explorer
 
 > **Plataforma interativa de exploração de trilhas de aprendizagem, desafios práticos de código e certificação digital.**  
@@ -7,6 +9,7 @@
 
 ## 📌 Sumário
 - [1. O que é o Geo-Explorer](#1-o-que-é-o-geo-explorer)
+- [Fora do Escopo](#fora-do-escopo)
 - [2. Arquitetura e Tecnologias](#2-arquitetura-e-tecnologias)
 - [3. Instalação e Pré-requisitos](#3-instalação-e-pré-requisitos)
 - [4. Como Usar os Comandos](#4-como-usar-os-comandos)
@@ -29,9 +32,56 @@ O **Geo-Explorer** é uma solução completa desenvolvida para transformar a for
 
 ---
 
+## Fora do Escopo
+
+- **Servidor HTTP/web, API REST ou banco de dados remoto** — opera localmente via CLI (`src/cli.py`) e servidor MCP em transporte `stdio` (`src/mcp/server.py`), persistindo dados apenas nos arquivos JSON locais (`data/trilhas.json` e `data/certificados_emitidos.json`).
+- **Execução ou avaliação automática de código** — `ChallengeService` (`src/services/challenge_service.py`) sorteia desafios estáticos de `data/trilhas.json`; não há sandbox de execução nem correção automática de submissões (apenas o prompt MCP `avaliar_codigo_desafio` para revisão pelo agente).
+- **Verificação de conclusão real antes de emitir certificados** — `CertificateService.emitir_certificado` (`src/services/certificate_service.py`) e `cmd_certificado` (`src/cli.py`) geram certificados diretamente a partir do nome e da trilha, sem exigir entrega aprovada ou contas de usuário.
+- **Cadastro ou edição de trilhas e desafios pela CLI/MCP** — `TrackService` (`src/services/track_service.py`) apenas lê `data/trilhas.json`; não há comandos CLI nem tools MCP para criar, alterar ou remover trilhas e desafios.
+- **Exportação direta para PDF ou envio por e-mail** — `CertificateService.emitir_certificado` renderiza exclusivamente `.txt` e `.html` em `certificates/generated/` via Jinja2 (`templates/`), sem geração nativa de PDF nem integração SMTP.
+
+---
+
 ## 2. Arquitetura e Tecnologias
 
 O projeto adota uma arquitetura em camadas desacopladas (**Layered Architecture**):
+
+```mermaid
+flowchart TD
+    A["CLI Interativa / Rich (src/cli.py)"] --> C["TrackService (track_service.py)"]
+    A --> D["ChallengeService (challenge_service.py)"]
+    A --> E["CertificateService (certificate_service.py)"]
+    B["Servidor MCP stdio (src/mcp/server.py)"] --> C
+    B --> D
+    B --> E
+    D --> C
+    E --> C
+    C --> F["Modelos Pydantic (src/models/)"]
+    C --> G["Base de Trilhas (data/trilhas.json)"]
+    E --> H["Templates Jinja2 (templates/)"]
+    E --> I["Registros e Saída (data/ e certificates/generated/)"]
+```
+
+```mermaid
+sequenceDiagram
+    participant U as Usuário ou Agente MCP
+    participant IF as CLI ou Servidor MCP
+    participant CS as CertificateService
+    participant TS as TrackService
+    participant FS as Arquivos Locais
+    U->>IF: Solicita emissão de certificado
+    IF->>CS: emitir_certificado(aluno_nome, tecnologia)
+    CS->>TS: obter_por_identificador(tecnologia)
+    TS-->>CS: Trilha (id, nome, carga_horaria_horas)
+    CS->>CS: gera código e hash SHA-256
+    CS->>FS: grava TXT, HTML e certificados_emitidos.json
+    CS-->>IF: Certificado emitido
+    U->>IF: Solicita validação por código ou hash
+    IF->>CS: validar_certificado(codigo_ou_hash)
+    CS->>FS: lê certificados_emitidos.json
+    CS->>CS: recalcula SHA-256 e verifica integridade
+    CS-->>IF: ValidacaoCertificado (valido, mensagem)
+```
 
 ```text
 ├── .bob/                      # Guardrails e regras de governança para o IBM Bob
@@ -40,12 +90,13 @@ O projeto adota uma arquitetura em camadas desacopladas (**Layered Architecture*
 ├── .gitignore                # Padrões de exclusão de arquivos transitórios
 ├── AGENTS.md                 # Contexto persistente do repositório para agentes de IA
 ├── README.md                 # Documentação de portfólio oficial
+├── README.en.md              # Documentação de portfólio em inglês
 ├── bob_mcp_settings.json     # Configuração pronta para conexão do servidor MCP no Bob
 ├── pyproject.toml            # Metadados do projeto e scripts de entrada
 ├── requirements.txt          # Dependências Python
 ├── data/
 │   ├── trilhas.json          # Base estruturada com trilhas, módulos e desafios
-│   └── certificados_emitidos.json # Registro persistente para auditoria e validação
+│   └── certificados_emitidos.json # Registro persistente para auditoria e validação (gerado na primeira execução)
 ├── src/
 │   ├── cli.py                # Interface de linha de comando (comandos diretos e menu interativo)
 │   ├── models/               # Modelos de dados e validações (Pydantic)
